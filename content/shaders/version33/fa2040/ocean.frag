@@ -1,0 +1,69 @@
+#version 430
+
+#define ONE_OVER_4PI	0.0795774715459476
+
+out vec4 my_FragColor0;
+
+layout(binding = 1) uniform sampler2D perlin;
+layout(binding = 2) uniform samplerCube envmap;
+
+uniform vec2 perlinOffset;
+uniform vec3 oceanColor;
+uniform vec3 sunColor;
+uniform vec3 sunDir;
+
+in vec3 vdir;
+in vec2 tex;
+in vec3 eye;
+in vec3 local;
+
+const vec3 perlinFrequency	= vec3(  1.12 ,  0.59 ,   0.23);
+const vec3 perlinGradient	= vec3( 0.012 , 0.016 ,  0.022);
+
+
+void main()
+{
+	
+	float dist = length(vdir.xz);
+	
+	vec2 perl = vec2(0.0);
+	
+	vec2 p0 = texture(perlin, tex * perlinFrequency.x + perlinOffset).rg;
+	vec2 p1 = texture(perlin, tex * perlinFrequency.z + perlinOffset).rg;
+
+	perl = (p0 * perlinGradient.x + p1 * perlinGradient.z) * 1.5;
+	
+	// calculate thingies
+	
+	vec4 grad = vec4(0, 0, 0.20, 1.0);
+	grad.xy = perl;
+
+	vec3 n = normalize(grad.xzy);
+	vec3 v = normalize(vdir);
+	vec3 l = reflect(-v, n);
+
+	float F0 = 0.5;
+	float F = F0 + (1.0 - F0) * pow(1.0 - dot(n, l), 5.0);
+
+	vec3 refl = texture(envmap, l).rgb;
+
+	// Ward model
+	
+	const float rho = 0.3;
+	const float ax = 0.35;
+	const float ay = 0.2;
+
+	vec3 h = sunDir + v;
+	vec3 x = cross(sunDir, n);
+	vec3 y = cross(x, n);
+
+	float mult = (ONE_OVER_4PI * rho / (ax * ay * sqrt(max(1e-5, dot(sunDir, n) * dot(v, n)))));
+	float hdotx = dot(h, x) / ax;
+	float hdoty = dot(h, y) / ay;
+	float hdotn = dot(h, n);
+
+	float spec = mult * exp(-((hdotx * hdotx) + (hdoty * hdoty)) / (hdotn * hdotn));
+
+	my_FragColor0 = vec4(mix(oceanColor, refl, F) + sunColor * spec, 1.0);
+
+}
